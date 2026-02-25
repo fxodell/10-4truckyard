@@ -5,9 +5,14 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
+    allowedHosts: ['10-4truckyard.com', 'www.10-4truckyard.com', '34.174.143.236'],
     proxy: {
       '/api': {
-        target: 'http://localhost:8000',
+        target: 'http://127.0.0.1:8000',
+        changeOrigin: true
+      },
+      '/r': {
+        target: 'http://127.0.0.1:8000',
         changeOrigin: true
       }
     }

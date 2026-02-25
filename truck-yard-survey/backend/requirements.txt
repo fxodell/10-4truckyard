@@ -1,3 +1,5 @@
 fastapi
 uvicorn
 pydantic
+# For QR code generation script (scripts/generate_qr.py):
+# pip install qrcode[pil]
