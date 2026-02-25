@@ -5,6 +5,9 @@ import ProgressBar from '../components/ProgressBar';
 
 const Q10Screen = ({ onAnswer, onSubmit }) => {
   const [text, setText] = useState('');
+  const [contactName, setContactName] = useState('');
+  const [contactEmail, setContactEmail] = useState('');
+  const [contactPhone, setContactPhone] = useState('');
   const [showResponse, setShowResponse] = useState(false);
   const [pose, setPose] = useState('excited');
   const [bubbleText, setBubbleText] = useState("Last question — and it is the BIG one! 🏆");
@@ -19,6 +22,9 @@ const Q10Screen = ({ onAnswer, onSubmit }) => {
     setBubbleText("You are an absolute legend! 🏆");
 
     onAnswer('q10', text);
+    onAnswer('contact_name', contactName.trim() || null);
+    onAnswer('contact_email', contactEmail.trim() || null);
+    onAnswer('contact_phone', contactPhone.trim() || null);
 
     // Wait 600ms then navigate to final
     setTimeout(() => {
@@ -57,6 +63,36 @@ const Q10Screen = ({ onAnswer, onSubmit }) => {
         />
         <p className="helper-text">
           This is the most valuable question. Even a town name helps!
+        </p>
+
+        <div className="contact-grid mt-16">
+          <input
+            type="text"
+            className="glass-input"
+            placeholder="Name (optional)"
+            value={contactName}
+            onChange={(e) => setContactName(e.target.value)}
+            disabled={isSubmitting}
+          />
+          <input
+            type="email"
+            className="glass-input"
+            placeholder="Email (optional)"
+            value={contactEmail}
+            onChange={(e) => setContactEmail(e.target.value)}
+            disabled={isSubmitting}
+          />
+          <input
+            type="tel"
+            className="glass-input"
+            placeholder="Phone (optional)"
+            value={contactPhone}
+            onChange={(e) => setContactPhone(e.target.value)}
+            disabled={isSubmitting}
+          />
+        </div>
+        <p className="helper-text">
+          Optional contact info helps us follow up when the truck yard opens.
         </p>
 
         {showResponse && (

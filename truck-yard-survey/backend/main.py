@@ -1,6 +1,6 @@
 from fastapi import FastAPI, Depends, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel
 from typing import Optional
@@ -9,6 +9,7 @@ import secrets
 import sqlite3
 import datetime
 import os
+from html import escape
 
 # Get the directory where this script lives
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -59,7 +60,8 @@ def init_db():
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             submitted_at TEXT,
             q1 TEXT, q2 TEXT, q3 TEXT, q4 TEXT, q5 TEXT,
-            q6 TEXT, q7 TEXT, q8 TEXT, q9 TEXT, q10 TEXT
+            q6 TEXT, q7 TEXT, q8 TEXT, q9 TEXT, q10 TEXT,
+            contact_name TEXT, contact_email TEXT, contact_phone TEXT
         )
     """)
     conn.execute("""
@@ -79,6 +81,16 @@ def init_db():
         CREATE INDEX IF NOT EXISTS idx_qr_clicks_campaign
         ON qr_clicks (campaign)
     """)
+    # Backward-compatible migration for existing DBs.
+    existing_columns = {
+        row[1] for row in conn.execute("PRAGMA table_info(responses)").fetchall()
+    }
+    if "contact_name" not in existing_columns:
+        conn.execute("ALTER TABLE responses ADD COLUMN contact_name TEXT")
+    if "contact_email" not in existing_columns:
+        conn.execute("ALTER TABLE responses ADD COLUMN contact_email TEXT")
+    if "contact_phone" not in existing_columns:
+        conn.execute("ALTER TABLE responses ADD COLUMN contact_phone TEXT")
     conn.commit()
     conn.close()
 
@@ -97,13 +109,16 @@ class SurveyResponse(BaseModel):
     q8: Optional[str] = None
     q9: Optional[str] = None
     q10: Optional[str] = None
+    contact_name: Optional[str] = None
+    contact_email: Optional[str] = None
+    contact_phone: Optional[str] = None
 
 
 @app.post("/api/survey")
 def submit_survey(data: SurveyResponse):
     conn = sqlite3.connect(DB_PATH)
     conn.execute(
-        "INSERT INTO responses (submitted_at,q1,q2,q3,q4,q5,q6,q7,q8,q9,q10) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO responses (submitted_at,q1,q2,q3,q4,q5,q6,q7,q8,q9,q10,contact_name,contact_email,contact_phone) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (
             datetime.datetime.utcnow().isoformat(),
             data.q1,
@@ -116,6 +131,9 @@ def submit_survey(data: SurveyResponse):
             data.q8,
             data.q9,
             data.q10,
+            data.contact_name,
+            data.contact_email,
+            data.contact_phone,
         ),
     )
     conn.commit()
@@ -228,6 +246,15 @@ def get_qr_metrics(
     }
 
 
+# TODO: For production hardening, add rate limiting to this endpoint.
+# Consider slowapi (https://github.com/laurentS/slowapi) or a reverse-proxy
+# rate limit (e.g. nginx limit_req_zone) to prevent brute-force credential
+# guessing.  Example with slowapi:
+#   from slowapi import Limiter
+#   limiter = Limiter(key_func=get_remote_address)
+#   @app.get("/api/results")
+#   @limiter.limit("10/minute")
+#   def get_results(...):
 @app.get("/api/results")
 def get_results(admin: str = Depends(verify_admin)):
     conn = sqlite3.connect(DB_PATH)
@@ -248,5 +275,68 @@ def get_results(admin: str = Depends(verify_admin)):
         "q8",
         "q9",
         "q10",
+        "contact_name",
+        "contact_email",
+        "contact_phone",
     ]
     return [dict(zip(keys, row)) for row in rows]
+
+
+@app.get("/admin/responses", response_class=HTMLResponse)
+def view_responses_table(admin: str = Depends(verify_admin)):
+    conn = sqlite3.connect(DB_PATH)
+    rows = conn.execute(
+        """SELECT id, submitted_at, q1, q2, q3, q4, q5, q6, q7, q8, q9, q10,
+                  contact_name, contact_email, contact_phone
+           FROM responses
+           ORDER BY submitted_at DESC"""
+    ).fetchall()
+    conn.close()
+
+    row_html = []
+    for row in rows:
+        cells = []
+        for value in row:
+            safe = escape(str(value)) if value is not None else "&mdash;"
+            cells.append(f"<td>{safe}</td>")
+        row_html.append("<tr>" + "".join(cells) + "</tr>")
+
+    table_rows = "".join(row_html) if row_html else (
+        "<tr><td colspan='15' style='text-align:center;'>No responses yet.</td></tr>"
+    )
+
+    return f"""
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Survey Responses</title>
+    <style>
+      body {{ font-family: Arial, sans-serif; margin: 24px; color: #222; }}
+      h1 {{ margin: 0 0 12px; }}
+      .hint {{ margin: 0 0 20px; color: #666; }}
+      table {{ border-collapse: collapse; width: 100%; font-size: 13px; }}
+      th, td {{ border: 1px solid #ddd; padding: 8px; vertical-align: top; }}
+      th {{ position: sticky; top: 0; background: #f8f8f8; text-align: left; }}
+      .wrap {{ overflow-x: auto; border: 1px solid #eee; }}
+    </style>
+  </head>
+  <body>
+    <h1>Truck Yard Survey Responses</h1>
+    <p class="hint">Authenticated view. Total responses: {len(rows)}</p>
+    <div class="wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th><th>Submitted At</th><th>Q1</th><th>Q2</th><th>Q3</th>
+            <th>Q4</th><th>Q5</th><th>Q6</th><th>Q7</th><th>Q8</th>
+            <th>Q9</th><th>Q10</th><th>Name</th><th>Email</th><th>Phone</th>
+          </tr>
+        </thead>
+        <tbody>{table_rows}</tbody>
+      </table>
+    </div>
+  </body>
+</html>
+"""
