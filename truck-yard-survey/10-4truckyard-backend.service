@@ -1,0 +1,16 @@
+[Unit]
+Description=10-4 Truck Yard Survey Backend (FastAPI/Uvicorn)
+After=network.target
+
+[Service]
+Type=simple
+User=mike
+Group=mike
+WorkingDirectory=/opt/10-4truckyard/truck-yard-survey/backend
+EnvironmentFile=/etc/10-4truckyard/backend.env
+ExecStart=/opt/10-4truckyard/truck-yard-survey/backend/.venv/bin/uvicorn main:app --host 127.0.0.1 --port 8000
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

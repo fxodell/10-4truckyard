@@ -1,0 +1,16 @@
+[Unit]
+Description=10-4 Truck Yard Survey Frontend (Vite)
+After=network.target
+
+[Service]
+Type=simple
+User=mike
+Group=mike
+WorkingDirectory=/opt/10-4truckyard/truck-yard-survey/frontend
+ExecStart=/usr/bin/npm run dev
+Restart=always
+RestartSec=5
+Environment=NODE_ENV=production
+
+[Install]
+WantedBy=multi-user.target
